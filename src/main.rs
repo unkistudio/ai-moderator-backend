@@ -3,6 +3,7 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::env::var;
 use std::time::Duration;
+use tower_http::cors::CorsLayer;
 
 mod providers;
 
@@ -61,6 +62,7 @@ async fn main() {
     let app = Router::new()
         .route("/moderate", post(moderate))
         .route("/generate", post(generate))
+        .layer(CorsLayer::permissive())
         .layer(DefaultBodyLimit::max(10 * 1024 * 1024))
         .with_state(state);
 
