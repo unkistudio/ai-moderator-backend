@@ -6,10 +6,10 @@ A lightweight Rust HTTP server that exposes AI-powered content moderation and te
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/moderate` | Moderate text or image content |
-| `POST` | `/generate` | Generate text from a chat conversation |
+| `POST` | `/moderation` | Moderate text or image content |
+| `POST` | `/generation` | Generate text from a chat conversation |
 
-### `POST /moderate`
+### `POST /moderation`
 
 ```json
 { "text": "optional string", "image": "optional base64 data URI" }
@@ -24,12 +24,12 @@ Returns:
 ```
 
 ```bash
-curl -X POST http://localhost:3000/moderate \
+curl -X POST http://localhost:3000/moderation \
   -H "Content-Type: application/json" \
   -d '{"text": "I will hurt you"}'
 ```
 
-### `POST /generate`
+### `POST /generation`
 
 ```json
 {
@@ -46,7 +46,7 @@ Returns:
 ```
 
 ```bash
-curl -X POST http://localhost:3000/generate \
+curl -X POST http://localhost:3000/generation \
   -H "Content-Type: application/json" \
   -d '{"messages": [{"role": "user", "content": "What is the capital of France?"}]}'
 ```
@@ -81,7 +81,7 @@ Edit `.env` with your values:
 | `AI_API_URL` | Base URL of the AI provider |
 | `AI_MODEL` | Model name (e.g. `gemini-3-flash-preview`) |
 | `AI_API_KEY` | Your API key |
-| `AI_MODERATION_PROMPT` | System prompt for `/moderate`. **Must be quoted** in `.env`. |
+| `AI_MODERATION_PROMPT` | System prompt for `/moderation`. **Must be quoted** in `.env`. |
 
 **Provider auto-detection:** if `AI_API_URL` contains `generativelanguage`, `googleapis`, or `gemini`, the Gemini provider is used; otherwise the OpenAI-compatible (OpenRouter) provider is used.
 

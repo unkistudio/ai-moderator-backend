@@ -44,8 +44,28 @@ pub struct AppState {
     moderation_prompt: String,
 }
 
+#[derive(Debug, Serialize)]
+pub struct ApiError {
+    pub code: String,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub details: Option<String>,
+}
+
+impl ApiError {
+    fn new(code: &str, message: &str) -> Self {
+        Self { code: code.to_string(), message: message.to_string(), details: None }
+    }
+
+    fn with_details(code: &str, message: &str, details: &str) -> Self {
+        Self { code: code.to_string(), message: message.to_string(), details: Some(details.to_string()) }
+    }
+}
+
+type AppResult<T> = Result<Json<T>, (StatusCode, Json<ApiError>)>;
+
 #[tokio::main]
-async fn main() {
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenv::dotenv().ok();
 
     let api_url = var("AI_API_URL").expect("AI_API_URL must be set");
@@ -53,29 +73,47 @@ async fn main() {
     let api_key = var("AI_API_KEY").expect("AI_API_KEY must be set");
     let moderation_prompt = var("AI_MODERATION_PROMPT").expect("AI_MODERATION_PROMPT must be set");
 
+    let client = Client::builder()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .expect("Failed to create HTTP client");
+
     let state = AppState {
-        client: Client::builder().timeout(Duration::from_secs(30)).build().unwrap(),
+        client,
         provider: providers::create(&api_url, &model, &api_key),
         moderation_prompt,
     };
 
     let app = Router::new()
-        .route("/moderate", post(moderate))
-        .route("/generate", post(generate))
+        .route("/moderation", post(create_moderation))
+        .route("/generation", post(create_generation))
         .layer(CorsLayer::permissive())
         .layer(DefaultBodyLimit::max(10 * 1024 * 1024))
         .with_state(state);
 
-    let port: u16 = var("PORT").unwrap_or_else(|_| "3000".to_string()).parse().expect("PORT must be a valid number");
-    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port)).await.unwrap();
+    let port: u16 = var("PORT")
+        .unwrap_or_else(|_| "3000".to_string())
+        .parse()
+        .expect("PORT must be a valid number");
+
+    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port)).await?;
     println!("Server running on http://0.0.0.0:{}", port);
-    axum::serve(listener, app).await.unwrap();
+    axum::serve(listener, app).await?;
+
+    Ok(())
 }
 
-async fn moderate(
+async fn create_moderation(
     State(state): State<AppState>,
     Json(payload): Json<ModerateRequest>,
-) -> Result<Json<ModerateResponse>, (StatusCode, Json<providers::ApiError>)> {
+) -> AppResult<ModerateResponse> {
+    if payload.text.is_none() && payload.image.is_none() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiError::new("INVALID_REQUEST", "At least one of 'text' or 'image' must be provided")),
+        ));
+    }
+
     let request_body = providers::build_moderate_body(
         &state.moderation_prompt,
         payload.text.as_deref(),
@@ -83,9 +121,9 @@ async fn moderate(
     );
 
     let text = state.provider.call(&state.client, &request_body).await
-        .map_err(|e| (StatusCode::BAD_GATEWAY, Json(providers::ApiError { error: e })))?;
+        .map_err(|e| (StatusCode::BAD_GATEWAY, Json(ApiError::with_details("UPSTREAM_ERROR", "AI provider request failed", &e))))?;
 
-    let (safe, reason) = if text.trim() == "true" {
+    let (safe, reason) = if text.trim().to_lowercase() == "true" {
         (true, None)
     } else {
         (false, Some(text.trim().to_string()))
@@ -94,10 +132,17 @@ async fn moderate(
     Ok(Json(ModerateResponse { safe, reason }))
 }
 
-async fn generate(
+async fn create_generation(
     State(state): State<AppState>,
     Json(payload): Json<GenerateRequest>,
-) -> Result<Json<GenerateResponse>, (StatusCode, Json<providers::ApiError>)> {
+) -> AppResult<GenerateResponse> {
+    if payload.messages.is_empty() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiError::new("INVALID_REQUEST", "'messages' array must not be empty")),
+        ));
+    }
+
     let request_body = providers::build_generate_body(
         payload.system.as_deref(),
         &payload.messages,
@@ -105,7 +150,7 @@ async fn generate(
     );
 
     let text = state.provider.call(&state.client, &request_body).await
-        .map_err(|e| (StatusCode::BAD_GATEWAY, Json(providers::ApiError { error: e })))?;
+        .map_err(|e| (StatusCode::BAD_GATEWAY, Json(ApiError::with_details("UPSTREAM_ERROR", "AI provider request failed", &e))))?;
 
     Ok(Json(GenerateResponse { text }))
 }

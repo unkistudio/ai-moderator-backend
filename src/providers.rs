@@ -1,11 +1,5 @@
 use reqwest::Client;
-use serde::Serialize;
 use serde_json::Value;
-
-#[derive(Debug, Serialize)]
-pub struct ApiError {
-    pub error: String,
-}
 
 #[derive(Clone)]
 pub enum AiProvider {

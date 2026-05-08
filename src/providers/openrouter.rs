@@ -18,7 +18,8 @@ impl Config {
         let mut headers = reqwest::header::HeaderMap::new();
         headers.insert(
             reqwest::header::AUTHORIZATION,
-            reqwest::header::HeaderValue::from_str(&format!("Bearer {}", self.api_key)).unwrap(),
+            reqwest::header::HeaderValue::from_str(&format!("Bearer {}", self.api_key))
+                .map_err(|e| format!("Failed to create auth header: {}", e))?,
         );
         headers.insert(
             reqwest::header::CONTENT_TYPE,
