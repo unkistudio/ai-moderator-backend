@@ -34,7 +34,8 @@ impl Config {
 
         let request_body = serde_json::json!({
             "model": self.model,
-            "messages": messages
+            "messages": messages,
+            "thinking": { "type": "disabled" }
         });
 
         let response = client
